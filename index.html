@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorteio de Equipes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><span class="diamond">◆</span> SORTEIO</div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="config" class="active"><b>1</b> Configuração</button>
+    <button data-tab="draw" disabled><b>2</b> Sorteio</button>
+    <button data-tab="result" disabled><b>3</b> Resultado</button>
+  </nav>
+</header>
+
+<main>
+  <!-- 1. CONFIGURAÇÃO -->
+  <section id="tab-config" class="tab active">
+    <div class="config-grid">
+      <div class="card">
+        <h2>Configuração</h2>
+
+        <label class="field">
+          <span>Título (opcional)</span>
+          <input id="title" type="text" maxlength="60" placeholder="Ex.: Torneio de Sexta">
+        </label>
+
+        <div class="field">
+          <span>Formato das equipes</span>
+          <div class="seg" id="sizeSeg">
+            <button type="button" data-size="2" class="on">Duplas</button>
+            <button type="button" data-size="3">Trios</button>
+            <button type="button" data-size="4">Squads</button>
+            <button type="button" data-size="x">Outro</button>
+          </div>
+          <input id="customSize" type="number" min="1" max="20" value="5" class="hidden" aria-label="Jogadores por equipe">
+        </div>
+
+        <div class="row2">
+          <label class="field">
+            <span>Equipes por jogo</span>
+            <input id="teams" type="number" min="1" max="50" value="4">
+          </label>
+          <label class="field">
+            <span>Máx. de jogos <em>(opcional)</em></span>
+            <input id="maxGames" type="number" min="1" max="50" placeholder="Automático">
+          </label>
+        </div>
+
+        <label class="field grow">
+          <span>Jogadores <em>(um nome por linha)</em></span>
+          <textarea id="players" spellcheck="false" placeholder="Digite ou cole os nomes, um por linha"></textarea>
+        </label>
+
+        <div class="inline">
+          <button type="button" class="ghost" id="btnExample">Exemplo</button>
+          <button type="button" class="ghost" id="btnClear">Limpar</button>
+          <span id="count" class="muted"></span>
+        </div>
+      </div>
+
+      <div class="card side">
+        <h2>Resumo</h2>
+        <div id="summary" class="summary"></div>
+        <div id="warnings" class="warnings"></div>
+        <h3>Bolinhas</h3>
+        <p class="muted small">Cada jogador recebe o número da sua posição na lista. No sorteio só os números aparecem.</p>
+        <div id="preview" class="preview"></div>
+        <button type="button" class="primary big" id="btnStart">Iniciar sorteio →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. SORTEIO -->
+  <section id="tab-draw" class="tab">
+    <div class="draw-layout">
+      <aside class="cage-panel">
+        <div class="cage-wrap">
+          <canvas id="cage"></canvas>
+          <div id="cageEmpty" class="cage-empty hidden">Sorteio<br>concluído</div>
+        </div>
+        <div class="tray-row">
+          <div id="tray" class="tray"></div>
+          <div class="tray-info">
+            <div class="muted small">Última bolinha</div>
+            <div id="lastBall" class="last">—</div>
+          </div>
+        </div>
+        <div class="draw-btns">
+          <button type="button" class="primary" id="btnNext">Sortear próxima</button>
+          <button type="button" class="secondary" id="btnAuto">Sortear tudo</button>
+        </div>
+        <div class="draw-btns">
+          <button type="button" class="ghost" id="btnRestart">Reiniciar</button>
+          <button type="button" class="primary hidden" id="btnSeeResult">Ver resultado →</button>
+        </div>
+        <p class="muted small hint">Atalho: barra de espaço sorteia a próxima.</p>
+      </aside>
+
+      <div class="board-area">
+        <div class="progress">
+          <div class="progress-txt"><span id="progTitle"></span><span id="progNum"></span></div>
+          <div class="bar"><i id="progBar"></i></div>
+        </div>
+        <div id="boardNum" class="board mode-num"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. RESULTADO -->
+  <section id="tab-result" class="tab">
+    <div class="result-head">
+      <div>
+        <h1 id="resTitle">Sorteio</h1>
+        <div id="resSub" class="muted"></div>
+      </div>
+      <div class="export">
+        <button type="button" class="primary" id="btnPng">Baixar imagem (PNG)</button>
+        <button type="button" class="secondary" id="btnCopyImg">Copiar imagem</button>
+        <button type="button" class="secondary" id="btnTxt">Baixar texto (.txt)</button>
+        <button type="button" class="secondary" id="btnCopyTxt">Copiar texto</button>
+      </div>
+    </div>
+    <div id="boardName" class="board mode-name"></div>
+    <div class="result-foot">
+      <button type="button" class="ghost" id="btnRedo">Refazer sorteio (mesmos jogadores)</button>
+      <button type="button" class="ghost" id="btnNew">Novo sorteio</button>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
