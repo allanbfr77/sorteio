@@ -34,13 +34,13 @@ let draft = { title: '', sizeMode: '2', customSize: 5, teams: 4, maxGames: '', t
 let run = null;               // { cfg, plan, order:[bola,...] }
 let busy = false, auto = false, curTab = 'config';
 
-function save() { try { localStorage.setItem(LS, JSON.stringify({ draft, run: run && { cfg: run.cfg, order: run.order } })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ draft, run: run && { cfg: run.cfg, order: run.order, assign: run.assign } })); } catch (e) {} }
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(LS) || 'null');
     if (!d) return;
     if (d.draft) draft = Object.assign(draft, d.draft);
-    if (d.run && d.run.cfg) run = { cfg: d.run.cfg, plan: buildPlan(d.run.cfg), order: d.run.order || [] };
+    if (d.run && d.run.cfg && d.run.assign) run = { cfg: d.run.cfg, plan: buildPlan(d.run.cfg), order: d.run.order || [], assign: d.run.assign };
   } catch (e) {}
 }
 
@@ -58,7 +58,48 @@ function buildPlan(cfg) {
     cols.push({ label: 'Jogo ' + (g + 1), teams });
   }
   if (left > 0) { cols.push({ label: 'Reservas', reserve: true, teams: [{ name: 'Reservas', slots: range(slot, left) }] }); slot += left; }
-  return { cols, total: slot, games: G };
+  // ordem do sorteio: posição 1 de todas as equipes do jogo, depois posição 2, etc.
+  const order = [], teamOf = new Array(slot).fill(-1), teamSlots = [];
+  cols.forEach(col => {
+    if (col.reserve) { col.teams[0].slots.forEach(i => order.push(i)); return; }
+    const base = teamSlots.length;
+    col.teams.forEach((t, ti) => { teamSlots.push(t.slots); t.slots.forEach(i => teamOf[i] = base + ti); });
+    for (let p = 0; p < K; p++) col.teams.forEach(t => { if (t.slots[p] !== undefined) order.push(t.slots[p]); });
+  });
+  const rank = new Array(slot); order.forEach((s, r) => rank[s] = r);
+  return { cols, total: slot, games: G, order, rank, teamOf, teamSlots };
+}
+
+// Distribui jogadores nas vagas evitando ao máximo repetir duplas de companheiros entre jogos.
+function buildAssign(plan, P) {
+  const assign = Array.from({ length: P }, (_, i) => i);
+  for (let i = P - 1; i > 0; i--) { const j = rnd(i + 1); [assign[i], assign[j]] = [assign[j], assign[i]]; }
+  const cnt = new Uint16Array(P * P), { teamOf, teamSlots } = plan;
+  let cost = 0;
+  teamSlots.forEach(sl => { for (let a = 0; a < sl.length; a++) for (let b = a + 1; b < sl.length; b++) {
+    const x = assign[sl[a]], y = assign[sl[b]]; cost += cnt[x * P + y]; cnt[x * P + y]++; cnt[y * P + x]++; } });
+  const adj = (t, self, p, sign) => {
+    if (t < 0) return 0; let d = 0;
+    for (const s of teamSlots[t]) { if (s === self) continue; const q = assign[s], c = cnt[p * P + q];
+      if (sign < 0) { d -= c - 1; cnt[p * P + q]--; cnt[q * P + p]--; } else { d += c; cnt[p * P + q]++; cnt[q * P + p]++; } }
+    return d;
+  };
+  const iters = Math.min(150000, 2500 * P);
+  for (let it = 0; it < iters && cost > 0; it++) {
+    const s1 = rnd(P), s2 = rnd(P), t1 = teamOf[s1], t2 = teamOf[s2];
+    if (s1 === s2 || t1 === t2) continue;
+    const a = assign[s1], b = assign[s2];
+    let d = adj(t1, s1, a, -1) + adj(t2, s2, b, -1);
+    assign[s1] = b; assign[s2] = a;
+    d += adj(t1, s1, b, 1) + adj(t2, s2, a, 1);
+    if (d > 0) { adj(t1, s1, b, -1); adj(t2, s2, a, -1); assign[s1] = a; assign[s2] = b; adj(t1, s1, a, 1); adj(t2, s2, b, 1); }
+    else cost += d;
+  }
+  return { assign, repeats: cost };
+}
+function newRun(cfg) {
+  const plan = buildPlan(cfg), r = buildAssign(plan, cfg.players.length);
+  return { cfg, plan, order: [], assign: r.assign, repeats: r.repeats };
 }
 
 function formatName(k) { return k === 2 ? 'Duplas' : k === 3 ? 'Trios' : k === 4 ? 'Squads' : `Equipes de ${k}`; }
@@ -135,7 +176,7 @@ function initConfig() {
   $('#btnStart').onclick = () => {
     const cfg = readCfg(); if (!cfg.players.length) return;
     if (run && run.order.length && !confirm('Já existe um sorteio. Iniciar um novo apaga o atual. Continuar?')) return;
-    run = { cfg, plan: buildPlan(cfg), order: [] };
+    run = newRun(cfg);
     save(); setupDraw(); showTab('draw');
   };
   refreshConfig();
@@ -143,7 +184,7 @@ function initConfig() {
 
 /* ---------- quadro ---------- */
 function slotFilled(slot, i, mode) {
-  const ball = run.order[i];
+  const ball = run.plan.rank[i] < run.order.length ? run.assign[i] : undefined;
   slot.innerHTML = '';
   if (ball === undefined) { slot.classList.remove('filled'); return; }
   slot.classList.add('filled');
@@ -167,7 +208,7 @@ function renderBoard(container, mode) {
 }
 function markNext() {
   document.querySelectorAll('#boardNum .slot.next').forEach(s => s.classList.remove('next'));
-  const s = $(`#boardNum .slot[data-i="${run.order.length}"]`);
+  const s = $(`#boardNum .slot[data-i="${run.plan.order[run.order.length]}"]`);
   if (s) s.classList.add('next');
 }
 
@@ -294,11 +335,11 @@ async function drawOne() {
   const dur = auto ? 380 : 1900;
   if (busy || !run || !cage.balls.length) return;
   busy = true; updateProgress();
-  const idx = run.order.length;
+  const idx = run.plan.order[run.order.length], want = run.assign[idx];
   const slot = $(`#boardNum .slot[data-i="${idx}"]`);
   slot.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
-  const pick = rnd(cage.balls.length), b = cage.take(pick);
+  const b = cage.take(cage.balls.findIndex(x => x.num === want));
   run.order.push(b.num); save();
 
   const cr = cage.c.getBoundingClientRect(), k = cr.width / cage.size;
@@ -340,10 +381,10 @@ $('#btnRestart').onclick = () => { if (run.order.length && !confirm('Reiniciar o
 document.addEventListener('keydown', e => {
   if (e.code === 'Space' && curTab === 'draw' && !/INPUT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); if (!auto) drawOne(); }
 });
-function redo() { run.order = []; save(); setupDraw(); showTab('draw'); }
+function redo() { run = newRun(run.cfg); save(); setupDraw(); showTab('draw'); }
 
 /* ---------- resultado ---------- */
-function assigned(i) { return run.cfg.players[run.order[i]]; }
+function assigned(i) { return run.cfg.players[run.assign[i]]; }
 function subtitle() {
   const c = run.cfg, g = run.plan.games;
   return `${formatName(c.size)} · ${g} ${g === 1 ? 'jogo' : 'jogos'} · ${c.players.length} jogadores`;
@@ -351,7 +392,7 @@ function subtitle() {
 function renderResult() {
   if (!run) return;
   $('#resTitle').textContent = run.cfg.title || 'Resultado do sorteio';
-  $('#resSub').textContent = subtitle();
+  $('#resSub').textContent = subtitle() + (run.repeats ? ` · ${run.repeats} repetição(ões) de dupla inevitável(is)` : '');
   renderBoard($('#boardName'), 'name');
 }
 $('#btnRedo').onclick = () => { if (confirm('Refazer o sorteio com os mesmos jogadores?')) redo(); };
@@ -434,7 +475,7 @@ async function buildImage() {
       col.teams.forEach(t => {
         if (!col.reserve) { g.textAlign = 'left'; g.fillStyle = '#E6B23E'; g.font = '700 14px Inter,Segoe UI,Arial,sans-serif'; g.fillText(t.name.toUpperCase().split('').join('\u200A'), x + 24, cy + 18); cy += 38; }
         t.slots.forEach(i => {
-          const ball = run.order[i], p = pal(ball + 1);
+          const ball = run.assign[i], p = pal(ball + 1);
           rr(g, x + 20, cy, CW - 40, ROW - 6, 10); g.fillStyle = '#0a0806'; g.fill();
           const bx = x + 42, by = cy + (ROW - 6) / 2;
           const gr = g.createRadialGradient(bx - 4, by - 5, 2, bx, by, 14); gr.addColorStop(0, p[0]); gr.addColorStop(1, p[1]);
