@@ -291,6 +291,7 @@ function setupDraw() {
 function center(r) { return [r.left + r.width / 2, r.top + r.height / 2]; }
 
 async function drawOne() {
+  const dur = auto ? 380 : 1900;
   if (busy || !run || !cage.balls.length) return;
   busy = true; updateProgress();
   const idx = run.order.length;
@@ -314,7 +315,7 @@ async function drawOne() {
     { transform: T(x1, y1, 1.7), offset: .36 },
     { transform: T(x1, y1, 1.7), offset: .62, easing: 'cubic-bezier(.55,0,.25,1)' },
     { transform: T(x2, y2, s2), offset: 1 },
-  ], { duration: 1900, fill: 'forwards' });
+  ], { duration: dur, fill: 'forwards' });
   $('#lastBall').textContent = 'Nº ' + (b.num + 1);
   await anim.finished.catch(() => {});
   fly.remove();
@@ -322,13 +323,13 @@ async function drawOne() {
   const nb = slot.firstChild; if (nb) nb.classList.add('land');
   busy = false;
   updateProgress();
-  if (run.order.length === run.plan.total) { auto = false; updateProgress(); await sleep(1800); if (curTab === 'draw' && run.order.length === run.plan.total) showTab('result'); }
+  if (run.order.length === run.plan.total) { auto = false; updateProgress(); await sleep(dur < 1000 ? 800 : 1800); if (curTab === 'draw' && run.order.length === run.plan.total) showTab('result'); }
 }
 
 async function drawAll() {
   if (auto) { auto = false; updateProgress(); return; }
   auto = true; updateProgress();
-  while (auto && run.order.length < run.plan.total) { await drawOne(); await sleep(250); }
+  while (auto && run.order.length < run.plan.total) { await drawOne(); await sleep(40); }
   auto = false; if (run) updateProgress();
 }
 
